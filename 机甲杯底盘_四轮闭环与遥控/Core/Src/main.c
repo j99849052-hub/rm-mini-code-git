@@ -89,14 +89,21 @@ static volatile float Kp = 1.0f;
 static volatile float Ki = 0.7f;
 static volatile float Kd = 0.0f;
 
+//Rpm限制放在
+static volatile float LimitRpm = 80.0f;
+static volatile float LimitOUT = 200.0f;
+
 
 static WheelPidState wheel1PIDState = {0};
 static WheelPidState wheel2PIDState = {0};
 static WheelPidState wheel3PIDState = {0};
 static WheelPidState wheel4PIDState = {0};
+WheelPidState zeroState = {0};
 
-static volatile uint16_t ibusChannels[4] = {0};
+
+static volatile uint16_t ibusChannels[6] = {0};
 static volatile uint32_t ibusValidFrames = 0;
+static volatile uint8_t StopImmediatestate = 0U;  // 0：停用，1：使能
 
 static uint8_t ibusRxBuffer[64];
 static volatile uint32_t ibusLastValidFrameMs = 0U;
@@ -130,7 +137,7 @@ static float WheelPidUpdate(WheelPidState *wheelxPIDState,float TargetRpm, float
         wheelxPIDState->Errorintegral = 0.0f;
     }
 	
-    else if ((wheelxPIDState->OUT < 200.0f || Error < 0.0f) &&(wheelxPIDState->OUT > -200.0f || Error > 0.0f))//条件积分，初步卡在正负200
+    else if ((wheelxPIDState->OUT < LimitOUT || Error < 0.0f) &&(wheelxPIDState->OUT > -LimitOUT || Error > 0.0f))//条件积分，限值由 LimitOUT 决定
     {
         wheelxPIDState->Errorintegral += Error * (deltaMs * 0.001f);
     }
@@ -147,13 +154,13 @@ static float WheelPidUpdate(WheelPidState *wheelxPIDState,float TargetRpm, float
 
     wheelxPIDState->OUT =Kp * Error + Ki * wheelxPIDState->Errorintegral + Kd * Errorchangerate;
 
-    if (wheelxPIDState->OUT > 200.0f)
+    if (wheelxPIDState->OUT > LimitOUT)
     {
-        wheelxPIDState->OUT = 200.0f;
+        wheelxPIDState->OUT = LimitOUT;
     }
-    else if (wheelxPIDState->OUT < -200.0f)
+    else if (wheelxPIDState->OUT < -LimitOUT)
     {
-        wheelxPIDState->OUT = -200.0f;
+        wheelxPIDState->OUT = -LimitOUT;
     }
 
     return wheelxPIDState->OUT;
@@ -226,6 +233,33 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+	  
+	  //1.拨档关停  
+	const uint32_t lastFrameMs = ibusLastValidFrameMs;
+
+	  
+	if (ibusValidFrames != 0U &&(HAL_GetTick() - lastFrameMs) < 200U && abs((int)ibusChannels[5] - 1000) <= 100)//未拨档时一直执行第一个if、
+	{
+		StopImmediatestate = 1;
+	}
+	else if (StopImmediatestate != 0U)//拨档后第一个if不满足（最后条件大于100），直接进入elseif，停车
+	{
+		StopImmediatestate = 0U;
+
+		m1TargetRpm = 0.0f;
+		m2TargetRpm = 0.0f;
+		m3TargetRpm = 0.0f;
+		m4TargetRpm = 0.0f;
+
+		wheel1PIDState = zeroState;
+		wheel2PIDState = zeroState;
+		wheel3PIDState = zeroState;
+		wheel4PIDState = zeroState;
+
+		HAL_UART_Transmit(&huart2, motorStopCommand,sizeof(motorStopCommand) - 1U, 20U);
+	}
+	
+	//2.读cnt以及求转速，误差
 	nowm1EncoderCount = (uint16_t)__HAL_TIM_GET_COUNTER(&htim4);
 	nowm2EncoderCount = (uint16_t)__HAL_TIM_GET_COUNTER(&htim3);  
 	nowm3EncoderCount = (uint16_t)__HAL_TIM_GET_COUNTER(&htim2);
@@ -237,7 +271,6 @@ int main(void)
 
 	if (deltaMs >= 100U)
 	{
-		//读cnt以及求转速，误差
 		int32_t deltaCountM1 = (uint16_t)(nowm1EncoderCount - previousM1Count);//直接换无符号了，下面-65536，常见处理cnt的突变
 
 		if (deltaCountM1 >= 32768)
@@ -247,6 +280,8 @@ int main(void)
 		m1DeltaCount = deltaCountM1;
 		m1Rpm = deltaCountM1 * 60000.0f / (mCountsPerWheel * deltaMs);
 		
+		
+		
 		int32_t deltaCountM2 = (uint16_t)(nowm2EncoderCount - previousM2Count);
 		if (deltaCountM2 >= 32768)
 		{
@@ -254,6 +289,7 @@ int main(void)
 		}
 		m2DeltaCount = deltaCountM2;
 		m2Rpm = deltaCountM2 * 60000.0f / (mCountsPerWheel * deltaMs);
+		
 		
 		
 		int32_t deltaCountM3 = (uint16_t)(previousM3Count - nowm3EncoderCount);
@@ -273,9 +309,11 @@ int main(void)
 		m4DeltaCount = deltaCountM4;
 		m4Rpm = deltaCountM4 * 60000.0f / (mCountsPerWheel * deltaMs);
 		
-		//超时断联
-		const uint32_t lastFrameMs = ibusLastValidFrameMs;
-		if (ibusValidFrames == 0 || (HAL_GetTick() - lastFrameMs) >= 200U)
+		
+		
+		
+		//3.超时断联及摇杆配速
+		if (StopImmediatestate == 0U)
 		{
 			m1TargetRpm = 0.0f;
 			m2TargetRpm = 0.0f;
@@ -285,15 +323,15 @@ int main(void)
 
 		else
 		{
-			float forwardWheelRpm   = ((float)ibusChannels[2] - 1500.0f) / 500.0f * 80.0f;
-			float leftrightWheelRpm = ((float)ibusChannels[3] - 1500.0f) / 500.0f * 80.0f;
-			float TurnRoundWheelRpm = ((float)ibusChannels[0] - 1500.0f) / 500.0f * 80.0f;
+			float forwardWheelRpm   = ((float)ibusChannels[2] - 1500.0f) / 500.0f * LimitRpm;
+			float leftrightWheelRpm = ((float)ibusChannels[3] - 1500.0f) / 500.0f * LimitRpm;
+			float TurnRoundWheelRpm = ((float)ibusChannels[0] - 1500.0f) / 500.0f * LimitRpm;
 
 			const float peakWheelRpm = fabsf(forwardWheelRpm)+ fabsf(leftrightWheelRpm)+ fabsf(TurnRoundWheelRpm);
 
-			if (peakWheelRpm > 80.0f)
+			if (peakWheelRpm > LimitRpm)
 			{
-				const float wheelSpeedScale = 80.0f / peakWheelRpm;
+				const float wheelSpeedScale = LimitRpm / peakWheelRpm;
 				forwardWheelRpm   *= wheelSpeedScale;
 				leftrightWheelRpm *= wheelSpeedScale;
 				TurnRoundWheelRpm *= wheelSpeedScale;
@@ -319,7 +357,8 @@ int main(void)
 		m4Out = WheelPidUpdate(&wheel4PIDState, m4TargetRpm, m4Error, deltaMs);		
 		
 		
-		//发送
+		
+		//4.发送
 		char Outorder[32];
 		int Outorderbyte = snprintf(Outorder, sizeof(Outorder),"$pwm:%d,%d,%d,%d#",(int)m1Out, (int)m2Out, (int)m3Out, (int)m4Out);
 
@@ -682,7 +721,7 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 
 			if (checksum == (frame[30] | ((uint16_t)frame[31] << 8)))
 			{
-				for (uint16_t i = 0U; i < 4U; i++)
+				for (uint16_t i = 0U; i < 6U; i++)
 				{
 					uint16_t offset = 2U + 2U * i;
 					ibusChannels[i] = frame[offset] |
