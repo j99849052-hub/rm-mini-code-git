@@ -1,0 +1,8 @@
+MDK-ARM/Objects/
+MDK-ARM/Listings/
+MDK-ARM/*.uvguix.*
+MDK-ARM/DebugConfig/
+MDK-ARM/*.uvoptx
+MDK-ARM/*.log
+MDK-ARM/*.scvd
+/control_test.exe
