@@ -36,6 +36,13 @@ typedef struct
     uint8_t hasLastError;
     float OUT;
 } WheelPidState;
+
+typedef struct
+{
+    float Kp;
+    float Ki;
+    float Kd;
+} PIDConfig;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -85,13 +92,17 @@ static volatile float m4TargetRpm = 0.0f;
 static volatile float m4Out = 0.0f;
 
 
-static volatile float Kp = 1.0f;
-static volatile float Ki = 0.7f;
-static volatile float Kd = 0.0f;
+static volatile PIDConfig pidConfig[4] =
+{
+    {1.0f, 0.7f, 0.0f},
+    {1.0f, 0.7f, 0.0f},
+    {1.0f, 0.7f, 0.0f},
+    {1.0f, 0.7f, 0.0f}
+};
 
-//Rpm限制放在
-static volatile float LimitRpm = 80.0f;
-static volatile float LimitOUT = 200.0f;
+//Rpm限制
+static volatile float LimitRpm = 300.0f;
+static volatile float LimitOUT = 1800.0f;
 
 
 static WheelPidState wheel1PIDState = {0};
@@ -124,7 +135,7 @@ static void MX_USART3_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static float WheelPidUpdate(WheelPidState *wheelxPIDState,float TargetRpm, float Error, uint32_t deltaMs)//第一个轮子状态结构体名称，x对应的是驱动板的motor几
+static float WheelPidUpdate(WheelPidState *wheelxPIDState, const volatile PIDConfig *wheelxPIDConfig, float TargetRpm, float Error, uint32_t deltaMs)//第一个轮子状态结构体名称，x对应的是驱动板的motor几
 {
     if (TargetRpm == 0.0f)
     {
@@ -132,7 +143,7 @@ static float WheelPidUpdate(WheelPidState *wheelxPIDState,float TargetRpm, float
         return 0.0f;
     }
 
-    if (Ki <= 0.0f)
+    if (wheelxPIDConfig->Ki <= 0.0f)
     {
         wheelxPIDState->Errorintegral = 0.0f;
     }
@@ -152,7 +163,9 @@ static float WheelPidUpdate(WheelPidState *wheelxPIDState,float TargetRpm, float
     wheelxPIDState->LastError = Error;
     wheelxPIDState->hasLastError = 1U;
 
-    wheelxPIDState->OUT =Kp * Error + Ki * wheelxPIDState->Errorintegral + Kd * Errorchangerate;
+    wheelxPIDState->OUT = wheelxPIDConfig->Kp * Error +
+                          wheelxPIDConfig->Ki * wheelxPIDState->Errorintegral +
+                          wheelxPIDConfig->Kd * Errorchangerate;
 
     if (wheelxPIDState->OUT > LimitOUT)
     {
@@ -179,7 +192,8 @@ int main(void)
 
   /* USER CODE END 1 */
 
-  /* MCU Configuration--------------------------------------------------------*/
+  /* MCU Configuration----------------------------
+	----------------------------*/
 
   /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
   HAL_Init();
@@ -337,6 +351,11 @@ int main(void)
 				TurnRoundWheelRpm *= wheelSpeedScale;
 			}
 
+			/* Joystick neutral dead zone */
+			if (abs((int)ibusChannels[2] - 1500) <= 20) forwardWheelRpm = 0.0f;
+			if (abs((int)ibusChannels[3] - 1500) <= 20) leftrightWheelRpm = 0.0f;
+			if (abs((int)ibusChannels[0] - 1500) <= 20) TurnRoundWheelRpm = 0.0f;
+			
 			m1TargetRpm = forwardWheelRpm + leftrightWheelRpm - TurnRoundWheelRpm;
 			m2TargetRpm = forwardWheelRpm - leftrightWheelRpm - TurnRoundWheelRpm;
 			m3TargetRpm = forwardWheelRpm - leftrightWheelRpm + TurnRoundWheelRpm;
@@ -345,16 +364,16 @@ int main(void)
 
 
 		m1Error = m1TargetRpm - m1Rpm;
-		m1Out = WheelPidUpdate(&wheel1PIDState, m1TargetRpm, m1Error, deltaMs);
+		m1Out = WheelPidUpdate(&wheel1PIDState, &pidConfig[0], m1TargetRpm, m1Error, deltaMs);
 		
 		float m2Error = m2TargetRpm - m2Rpm;
-		m2Out = WheelPidUpdate(&wheel2PIDState, m2TargetRpm, m2Error, deltaMs);
+		m2Out = WheelPidUpdate(&wheel2PIDState, &pidConfig[1], m2TargetRpm, m2Error, deltaMs);
 		
 		float m3Error = m3TargetRpm - m3Rpm;
-		m3Out = WheelPidUpdate(&wheel3PIDState, m3TargetRpm, m3Error, deltaMs);	
+		m3Out = WheelPidUpdate(&wheel3PIDState, &pidConfig[2], m3TargetRpm, m3Error, deltaMs);	
 
 		float m4Error = m4TargetRpm - m4Rpm;
-		m4Out = WheelPidUpdate(&wheel4PIDState, m4TargetRpm, m4Error, deltaMs);		
+		m4Out = WheelPidUpdate(&wheel4PIDState, &pidConfig[3], m4TargetRpm, m4Error, deltaMs);		
 		
 		
 		

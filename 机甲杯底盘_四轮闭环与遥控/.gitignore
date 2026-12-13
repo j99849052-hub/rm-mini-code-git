@@ -8,3 +8,8 @@
 *.o
 *.build_log.htm
 .mxproject
+/MDK-ARM/rm mini Motor Main/
+/MDK-ARM/Objects/
+/MDK-ARM/Listings/
+*.dbgconf.base@*
+*.scvd
