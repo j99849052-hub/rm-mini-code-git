@@ -4,6 +4,8 @@
 
 **[RM Mini 凌械战队电软方向报告（PDF）](RM%20Mini凌械战队电软方向报告.pdf)**
 
+**[STM32F407VET6 整车工程](rm%20mini%20F407%20Main%20Plus%20Pro)** · [主程序](rm%20mini%20F407%20Main%20Plus%20Pro/Core/Src/main.c) · [CubeMX 配置](rm%20mini%20F407%20Main%20Plus%20Pro/rm%20mini%20F407%20Main%20Plus%20Pro.ioc) · [Keil 工程](rm%20mini%20F407%20Main%20Plus%20Pro/MDK-ARM/rm%20mini%20F407%20Main%20Plus%20Pro.uvprojx)
+
 选麦轮主要是为了夹物块的时候方便微调。夹子跟物块差一点没对准，车直接往旁边挪一点就行。结果第一次把车放到地上试，前进后退都行，偏偏左右平移有问题。程序查了半天，最后把麦轮换了个位置就好了。报告里写了当时怎么发现装错的，仓库里也留了[改装前后的调试记录](机甲杯底盘_四轮闭环与遥控/README.md#排错记录)。
 
 ## 中期视频与对应工程
@@ -27,7 +29,21 @@
 - [rm mini GD32](rm%20mini%20GD32/README.md) 是录串口视频用的独立工程，只做解码和回传。
 - [rm mini GD32 Main](rm%20mini%20GD32%20Main/MDK-ARM/rm%20mini%20GD32%20Main.uvprojx) 把底盘和夹爪合到了一起。[工程说明](rm%20mini%20GD32%20Main/README.md) 记录的是中期提交时的进度。之后在车上接回 M1 那组 3V3 和 GND，四个轮子都能正常转了。
 
-**截至 2026 年 12 月 17 日**，换回 STM32F407VET6 后已经在本地重新合并并编译通过，还没接线实测。两块 F103 原来都用了 TIM3 的 PA6、PA7，合并后这两个脚留给 M2 编码器，夹爪的两路 PWM 改到 TIM9 的 PE5、PE6。这个 STM32F407 工程暂时没上传到本仓库，等电硬组的核心板做好后还会继续联调。
+### STM32F407VET6 整车工程
+
+这次换回 STM32F407VET6，我重新分配了 F407 的 TIM 资源，把之前自己写的夹爪和底盘程序手动合并到了一起。
+
+原来分开调的时候，底盘用 TIM3 的 PA6、PA7 读 M2 编码器，夹爪也用这两个脚控制舵机。两块板各用各的没问题，合到一块板上就冲突了。所以我把 TIM3 留给 M2，两个舵机改用 TIM9。
+
+| 用途 | 定时器 | CH1 | CH2 |
+| --- | --- | --- | --- |
+| M1 编码器 | TIM4 | PD12 | PD13 |
+| M2 编码器 | TIM3 | PA6 | PA7 |
+| M3 编码器 | TIM8 | PC6 | PC7 |
+| M4 编码器 | TIM1 | PE9 | PE11 |
+| 夹爪舵机 PWM | TIM9 | PE5（升降） | PE6（开合） |
+
+目前 STM32F407 版已编译通过，还没接线实测。等电硬组的核心板做好后会继续联调。
 
 ## 代码索引
 
@@ -38,4 +54,4 @@
 
 ## 编译环境
 
-用 Keil µVision 5 打开对应目录下 `MDK-ARM` 里的 `.uvprojx`，编译器选 Arm Compiler 6.24。F103 工程用 Keil.STM32F1xx_DFP 2.4.1，GD32 工程用 GigaDevice.GD32F4xx_DFP 3.0.3。烧录前请核对板上芯片型号。
+用 Keil µVision 5 打开对应目录下 `MDK-ARM` 里的 `.uvprojx`，编译器选 Arm Compiler 6.24。F103 工程用 Keil.STM32F1xx_DFP 2.4.1，STM32F407 工程用 Keil.STM32F4xx_DFP 3.1.1 和 STM32Cube FW_F4 V1.28.3，GD32 工程用 GigaDevice.GD32F4xx_DFP 3.0.3。烧录前请核对板上芯片型号。
