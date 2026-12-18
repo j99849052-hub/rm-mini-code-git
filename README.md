@@ -4,9 +4,9 @@
 
 **[RM Mini 凌械战队电软方向报告（PDF）](RM%20Mini凌械战队电软方向报告.pdf)**
 
-**[STM32F407VET6 整车工程](rm%20mini%20F407%20Main%20Plus%20Pro)** · [主程序](rm%20mini%20F407%20Main%20Plus%20Pro/Core/Src/main.c) · [CubeMX 配置](rm%20mini%20F407%20Main%20Plus%20Pro/rm%20mini%20F407%20Main%20Plus%20Pro.ioc) · [Keil 工程](rm%20mini%20F407%20Main%20Plus%20Pro/MDK-ARM/rm%20mini%20F407%20Main%20Plus%20Pro.uvprojx)
+报告详见pdf，以下介绍的是电软方向工程的实现以及对应程序
 
-选麦轮主要是为了夹物块的时候方便微调。夹子跟物块差一点没对准，车直接往旁边挪一点就行。结果第一次把车放到地上试，前进后退都行，偏偏左右平移有问题。程序查了半天，最后把麦轮换了个位置就好了。报告里写了当时怎么发现装错的，仓库里也留了[改装前后的调试记录](机甲杯底盘_四轮闭环与遥控/README.md#排错记录)。
+**[STM32F407VET6 整车工程](rm%20mini%20F407%20Main%20Plus%20Pro)** · [主程序](rm%20mini%20F407%20Main%20Plus%20Pro/Core/Src/main.c) · [CubeMX 配置](rm%20mini%20F407%20Main%20Plus%20Pro/rm%20mini%20F407%20Main%20Plus%20Pro.ioc) · [Keil 工程](rm%20mini%20F407%20Main%20Plus%20Pro/MDK-ARM/rm%20mini%20F407%20Main%20Plus%20Pro.uvprojx)
 
 ## 中期视频与对应工程
 
@@ -43,7 +43,7 @@
 | M4 编码器 | TIM1 | PE9 | PE11 |
 | 夹爪舵机 PWM | TIM9 | PE5（升降） | PE6（开合） |
 
-目前 STM32F407 版已编译通过，还没接线实测。等电硬组的核心板做好后会继续联调。
+目前 STM32F407 版已编译通过，还没接线实测。
 
 ## 代码索引
 
